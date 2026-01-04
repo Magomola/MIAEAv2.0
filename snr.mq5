@@ -12,7 +12,9 @@
 int OnInit()
   {
 //---
-   
+   if (!lookback()){
+    return (INIT_FAILED);
+   }
 //---
    return(INIT_SUCCEEDED);
   }
@@ -33,3 +35,14 @@ void OnTick()
    
   }
 //+------------------------------------------------------------------+
+
+bool lookback(){
+  // simple parameters: require 3 bars on each side for a pivot
+  int left = 3;
+  int right = 3;
+  int bars = Bars(Symbol(),Period());
+  int maxBars = MathMin(bars-1,5000);
+
+ 
+  return true;
+}
