@@ -7,12 +7,25 @@
 #property link      "https://www.mql5.com"
 #property version   "1.00"
 
+
+//INPUT PARAMETER
+input ENUM_TIMEFRAMES xtf; // Primary TF
+input ENUM_TIMEFRAMES ztf; // Secondary TF
+input bool bodyClosure; //BoS mode
+input bool lowHangingFruits; //tp mode
+
+
 //GLOBALS
 int bias=0; //1=BULL -1=BEAR
 int orderFlow=0; //1=BULL -1=BEAR
 double eq50; //Equilibrium of the price leg
+double swingh; //swing high
+double swingl; //swing low
 
+int setups; // temp tracking
 
+MqlRates rates[];
+MqlRates rates1[];
 
 //METHODOLOGY IN BRIEF 
  //Allign thyself with {bias}
@@ -30,6 +43,66 @@ double eq50; //Equilibrium of the price leg
   //The model should be optimized to provide much more frequently signals 
   // WINRATE second
   // ofcourse it might be at the expense of RR
+
+//HELPER FUNCTIONS
+namespace helper{
+bool isSwing(int idx, int bias=0){
+  if(bias!=0){
+    //kumekucha
+    if(bias==1){
+      return(
+      rates[idx].low<rates[idx+1].low &&
+      rates[idx].low<rates[idx-1].low);
+    } 
+    else if(bias==-1){
+      return(rates[idx].high>rates[idx+1].high &&
+      rates[idx].high>rates[idx-1].high);
+    }
+  }
+
+  else{ //no bias
+    if(rates[idx].high>rates[idx+1].high &&
+      rates[idx].high>rates[idx-1].high){
+      //swingh
+      return true;
+      }
+    else if(rates[idx].low<rates[idx+1].low &&
+      rates[idx].low<rates[idx-1].low){
+      //swingl
+      return true;
+      }
+  }
+  //else
+return false;
+}
+
+
+bool isBos(bool bodyClosure, int bias =0){ //Break of Structure
+  if(bias == 0){ //no bias
+    if(bodyClosure==true){ //have bodyClosure
+      if(rates[1].close<swingl || rates[1].close>swingh){return true;}
+    }
+    else if(bodyClosure==false){ //no bodyClosure
+      if(rates[0].low<swingl || rates[0].high>swingh){return true;}
+    }  
+  }
+
+
+  else if(bias!=0){ //have bias
+    if(bodyClosure==true){ //have bodyClosure
+      return bias>0 ? rates[1].close>swingh : rates[1].close<swingl; 
+    }
+    else if(bodyClosure==false){ //no bodyClosure
+      return bias>0 ? rates[0].high>swingh : rates[0].low<swingl;
+    }
+  }
+
+
+return false;
+}
+
+}//end of namespace:: HELPER
+
 
 //+------------------------------------------------------------------+
 //| Expert initialization function                                   |
@@ -49,7 +122,7 @@ int OnInit()
 void OnDeinit(const int reason)
   {
 //---
-   
+ Print("Number of setups: ",setups);  
   }
 //+------------------------------------------------------------------+
 //| Expert tick function                                             |
@@ -57,15 +130,41 @@ void OnDeinit(const int reason)
 void OnTick()
   {
 //---
-    
+    //Rates for XTF
+    CopyRates(Symbol(),xtf,0,25,rates);
+    ArraySetAsSeries(rates,true);
+    //Rates for ZTF
+    CopyRates(Symbol(),ztf,0,25,rates1);
+    ArraySetAsSeries(rates1,true);
   }
 //+------------------------------------------------------------------+
 
 bool lookback(){
-  // simple parameters: require 3 bars on each side for a pivot
-  int idxLow = iLowest(NULL,0,MODE_LOW,100,3);
- 
-  return true;
+  // FIND A BETTER && SHORTER WAY FOR THIS
+  //like checking the ihighest Vs iLowest before running the loop
+  for(int i=0;i<20;i++){
+    if(helper::isSwing(i,1)){ //first presented swing low
+      //checking whether its below the current price
+      if(rates[i].low<rates[0].low){
+        //qualified as swingl
+        swingl=rates[i].low;
+        //looking for swingh
+        for(int i=0;i<20;i++){
+          if(helper::isSwing(i,-1)){
+            if(rates[i].high>rates[0].high){
+              swingh=rates[i].high;
+              return true;  
+            //break
+            }
+          }
+      }
+    }
+    
+    
+    }
+  
+}
+return false;
 }
 
 bool isCisd(){ //change in state of delivery
@@ -74,8 +173,21 @@ bool isCisd(){ //change in state of delivery
 return false;
 }
 
-bool isBos(bool bodyClosure=false){ //Break of Structure
-  
+void gotoLTF(int bias, ENUM_TIMEFRAMES ztf){
+  Comment("ZINGATIA LTF!!");
+
+  if(bias==1){
+    //look for bullish pattern
+  }
+  else if(bias==-1){
+    //look for bearish pattern
+  }
+
+}
+
+bool signal(){
+
+
 
 
 return false;
