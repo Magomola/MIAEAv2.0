@@ -310,7 +310,7 @@ void OnTick()
        if(CopyRates(_Symbol, PERIOD_D1, 0, 5, avgD1) == 5) {
            DetectSwings(avgD1); // Update Globals for model1
            int sigD1 = model1(avgD1);
-           if (sigD1 != 0) {
+           if (sigD1 != 0) { //
                string sigID = GetSignalID(_Symbol, avgD1[1].time);
                if (FindSignal(sigID) == -1) {
                    int newIdx = ArrayResize(activeSignals, ArraySize(activeSignals) + 1);
@@ -355,17 +355,17 @@ void OnTick()
       MqlRates tfRates[];
       ArraySetAsSeries(tfRates, true);
       
-      if (activeSignals[i].maturity == MATURITY_D1 && isNewH1) {
+      if (activeSignals[i].maturity == MATURITY_D1 /*lookback if prev candle was a signal*/&& isNewH1) {
           if(CopyRates(_Symbol, PERIOD_H1, 0, 50, tfRates) >= 5) { 
              if (IsGreenlight(tfRates) == activeSignals[i].type) PromoteSignal(i, MATURITY_H1, tfRates);
           }
       }
-      else if (activeSignals[i].maturity == MATURITY_H1 && isNewM5) {
+      else if (activeSignals[i].maturity == MATURITY_H1 /*lookback if prev candle was a signal*/&& isNewM5) {
           if(CopyRates(_Symbol, PERIOD_M5, 0, 50, tfRates) >= 5) {
              if (IsGreenlight(tfRates) == activeSignals[i].type) PromoteSignal(i, MATURITY_M5, tfRates);
           }
       }
-      else if (activeSignals[i].maturity == MATURITY_M5 && isNewM1) {
+      else if (activeSignals[i].maturity == MATURITY_M5 /*lookback if prev candle was a signal*/&& isNewM1) {
           if(CopyRates(_Symbol, PERIOD_M1, 0, 50, tfRates) >= 5) {
              if (IsGreenlight(tfRates) == activeSignals[i].type) {
                  PromoteSignal(i, MATURITY_M1_EXECUTION, tfRates);
