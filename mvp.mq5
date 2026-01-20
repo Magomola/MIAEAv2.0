@@ -7,6 +7,18 @@
 #property link      "https://www.mql5.com"
 #property version   "1.00"
 
+//add input  param to use a fixed sl points OR
+//build a logic to adjust for as per Instrument
+input bool useFixedSL; //
+input double SL_POINTS;
+
+#include <Trade\Trade.mqh>
+
+
+CTrade trade;
+
+double fixedSL;
+
 struct SwingPoint {
    double price;
    datetime time;
@@ -32,6 +44,12 @@ int OnInit()
    lastHigh.time = 0;
    lastLow.price = 0;
    lastLow.time = 0;
+   
+   getFixedSL(fixedSL);
+   Print("TickSize: ",SYMBOL_TRADE_TICK_SIZE/_Point,"\nSpread: ",SYMBOL_SPREAD/_Point,"\nstopLevels: ",SYMBOL_TRADE_STOPS_LEVEL/_Point);
+   /*if(useFixedSL){*/Print("SLFixed choosen is ",fixedSL);//}
+   Alert("");
+   
    return(INIT_SUCCEEDED);
   }
 //+------------------------------------------------------------------+
@@ -181,7 +199,7 @@ TradeSignal activeSignals[];
 //+------------------------------------------------------------------+
 //| Helper Functions                                                 |
 //+------------------------------------------------------------------+
-string GetSignalID(string symbol, datetime time) {
+/*might as well be problem */string GetSignalID(string symbol, datetime time) {
    return symbol + "_" + TimeToString(time, TIME_DATE|TIME_MINUTES);
 }
 
@@ -190,6 +208,15 @@ int FindSignal(string id) {
       if(activeSignals[i].id == id && activeSignals[i].isActive) return i;
    }
    return -1;
+}
+
+bool PositionExists(string comment) {
+   for(int i=PositionsTotal()-1; i>=0; i--) {
+      //if(PositionSelectByTicket(PositionGetTicket(i))) {
+         if(PositionGetString(POSITION_COMMENT) == comment) return true;
+      //}
+   }
+   return false;
 }
 
 // Check for New Bar per timeframe
@@ -210,7 +237,7 @@ bool IsNewBar(string symbol, ENUM_TIMEFRAMES tf, datetime &last_time) {
 void FindRecentSwings(MqlRates &rates[], double &outHigh, double &outLow) {
    outHigh = 0;
    outLow = 0;
-   int limit = MathMin(ArraySize(rates)-2, 50);
+/*is this the right logic??*/  int limit = MathMin(ArraySize(rates)-2, 50);
    for(int i=2; i<limit; i++) { // Start at 2 to allow i-1, i+1 checks
       // High Logic: r[i] > r[i+1] && r[i] > r[i-1] as per DetectSwings
       if (outHigh == 0) {
@@ -286,10 +313,31 @@ void PromoteSignal(int index, ENUM_SIGNAL_MATURITY newLevel, MqlRates &rates[]) 
 
     if (newLevel == MATURITY_H1) countH1++;
     else if (newLevel == MATURITY_M5) countM5++;
-    else if (newLevel == MATURITY_M1_EXECUTION) countM1++;
-    
+    else if (newLevel == MATURITY_M1_EXECUTION){
+     if(activeSignals[index].type==1){
+      ///*buy*/
+      if(!PositionExists(activeSignals[index].id))
+      trade.Buy(0.05,_Symbol,0,(activeSignals[index].currentSL-fixedSL),activeSignals[index].matchD1.tp,activeSignals[index].id);
+      }
+     else if(activeSignals[index].type==-1){
+      //sell
+      if(!PositionExists(activeSignals[index].id))
+      trade.Sell(0.05,_Symbol,0,(activeSignals[index].currentSL+fixedSL),activeSignals[index].matchD1.tp,activeSignals[index].id);
+      }
+      countM1++;
+    }
     Print("Signal Promoted: ", activeSignals[index].id, " to ", EnumToString(newLevel));
 }
+
+double getFixedSL(double &fixedSL, int safetyFactor=2){
+   if(useFixedSL){
+      fixedSL = SL_POINTS / _Point;
+   } else {
+      fixedSL=SYMBOL_TRADE_TICK_SIZE*safetyFactor/_Point;
+   }
+   return fixedSL;
+}
+
 
 //+------------------------------------------------------------------+
 //| Expert tick function                                             |
@@ -311,9 +359,9 @@ void OnTick()
            DetectSwings(avgD1); // Update Globals for model1
            int sigD1 = model1(avgD1);
            if (sigD1 != 0) { //
-               string sigID = GetSignalID(_Symbol, avgD1[1].time);
-               if (FindSignal(sigID) == -1) {
-                   int newIdx = ArrayResize(activeSignals, ArraySize(activeSignals) + 1);
+               string sigID = GetSignalID(_Symbol, avgD1[1].time); //give ID
+               if (FindSignal(sigID) == -1) { //new ID found
+                   int newIdx = ArrayResize(activeSignals, (ArraySize(activeSignals) + 1)); //make space for new signal
                    activeSignals[newIdx-1].id = sigID;
                    activeSignals[newIdx-1].symbol = _Symbol;
                    activeSignals[newIdx-1].type = sigD1;
@@ -321,8 +369,27 @@ void OnTick()
                    activeSignals[newIdx-1].isActive = true;
                    activeSignals[newIdx-1].matchD1.time = avgD1[1].time;
                    activeSignals[newIdx-1].matchD1.active = true;
+                   
+                   // Assign Initial D1 Targets
+                   if(sigD1 == 1) { // Buy
+                       activeSignals[newIdx-1].matchD1.sl = avgD1[1].low;
+                       activeSignals[newIdx-1].matchD1.tp = lastHigh.price;
+                       // Fallback if TP is not logical (e.g. Price > lastHigh)
+                       //if (activeSignals[newIdx-1].matchD1.tp <= avgD1[1].close) 
+                       //    activeSignals[newIdx-1].matchD1.tp = avgD1[1].close + (avgD1[1].close - lastLow.price)*2;
+                   } else { // Sell
+                       activeSignals[newIdx-1].matchD1.sl = avgD1[1].high;
+                       activeSignals[newIdx-1].matchD1.tp = lastLow.price;
+                        // Fallback
+                       //if (activeSignals[newIdx-1].matchD1.tp >= avgD1[1].close) 
+                        //   activeSignals[newIdx-1].matchD1.tp = avgD1[1].close - (lastHigh.price - avgD1[1].close)*2;
+                   }
+                   
+                   activeSignals[newIdx-1].currentSL = activeSignals[newIdx-1].matchD1.sl;
+                   activeSignals[newIdx-1].currentTP = activeSignals[newIdx-1].matchD1.tp;
+
                    countD1++;
-                   Print("New D1 Signal Found: ", sigID);
+                   Print("New D1 Signal Found: ", sigID, " SL: ", activeSignals[newIdx-1].currentSL, " TP: ", activeSignals[newIdx-1].currentTP);
                }
            }
        }
