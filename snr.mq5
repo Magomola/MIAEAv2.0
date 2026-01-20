@@ -24,8 +24,8 @@ double swingl; //swing low
 
 int setups; // temp tracking
 
-MqlRates rates[];
-MqlRates rates1[];
+MqlRates rates[]; //for xtf //primary tf
+MqlRates rates1[]; //for ztf //secondary tf
 
 //METHODOLOGY IN BRIEF 
  //Allign thyself with {bias}
@@ -109,10 +109,13 @@ return false;
 //+------------------------------------------------------------------+
 int OnInit()
   {
-//---
-   if (!lookback()){
-    return (INIT_FAILED);
+//////---
+   
+   if ((xtf==ztf)||(xtf<ztf)){
+    Alert("you need at least two distinct preferred TF");
+    return (INIT_PARAMETERS_INCORRECT);
    }
+   //lookback();
 //---
    return(INIT_SUCCEEDED);
   }
@@ -122,7 +125,8 @@ int OnInit()
 void OnDeinit(const int reason)
   {
 //---
- Print("Number of setups: ",setups);  
+ Print("Number of setups: ",setups);
+   
   }
 //+------------------------------------------------------------------+
 //| Expert tick function                                             |
@@ -136,36 +140,79 @@ void OnTick()
     //Rates for ZTF
     CopyRates(Symbol(),ztf,0,25,rates1);
     ArraySetAsSeries(rates1,true);
+   
+    if(swingl==0 || swingh==0){
+    lookback();}
+   //Alert("swingh: || swingl: ",swingh,swingl);
+   Comment("Swingh:",swingh,"\nSwingl:",swingl,"\neq50:",eq50,"\norderFlow:",orderFlow,"\nbias:",bias);
   }
 //+------------------------------------------------------------------+
+//
+//bool lookback(){
+//  // FIND A BETTER && SHORTER WAY FOR THIS
+//  //like checking the ihighest Vs iLowest before running the loop
+//  for(int i=0;i<20;i++){
+//    if(helper::isSwing(i,1)){ //first presented swing low
+//      //checking whether its below the current price
+//      if(rates[i].low<rates[0].low){
+//        //qualified as swingl
+//        swingl=rates[i].low;
+//        //looking for swingh
+//        for(int i=0;i<20;i++){
+//          if(helper::isSwing(i,-1)){
+//            if(rates[i].high>rates[0].high){
+//              swingh=rates[i].high;
+//              return true;  
+//            //break
+//            }
+//          }
+//      }
+//    }
+//    
+//    
+//    }
+//  
+//}
+//return false;
+//}
 
-bool lookback(){
-  // FIND A BETTER && SHORTER WAY FOR THIS
-  //like checking the ihighest Vs iLowest before running the loop
-  for(int i=0;i<20;i++){
-    if(helper::isSwing(i,1)){ //first presented swing low
-      //checking whether its below the current price
-      if(rates[i].low<rates[0].low){
-        //qualified as swingl
-        swingl=rates[i].low;
-        //looking for swingh
-        for(int i=0;i<20;i++){
-          if(helper::isSwing(i,-1)){
-            if(rates[i].high>rates[0].high){
-              swingh=rates[i].high;
-              return true;  
-            //break
+//GEMINI 
+bool lookback() {
+    // 1. Ensure we have enough data to check 20 bars
+    if(ArraySize(rates) < 20) return false;
+
+    int swingL_index = -1;
+    int swingH_index = -1;
+
+    // 2. Find the Swing Low first
+    for(int i = 2; i < 20; i++) { // Start at 2 to avoid current forming bar
+        if(helper::isSwing(i, 1)) {
+            if(rates[i].low < rates[0].low) {
+                swingL_index = i;
+                break; // Exit once first swing low is found
             }
-          }
-      }
+        }
     }
-    
-    
+
+    // 3. If Low found, look for High (using a different counter 'j')
+    if(swingL_index != -1) {
+        for(int j = 2; j < 20; j++) {
+            if(helper::isSwing(j, -1)) {
+                if(rates[j].high > rates[0].high) {
+                    swingH_index = j;
+                    
+                    // Assign global variables
+                    swingl = rates[swingL_index].low;
+                    swingh = rates[swingH_index].high;
+                    return true;
+                }
+            }
+        }
     }
-  
+
+    return false;
 }
-return false;
-}
+//GEMINI
 
 bool isCisd(){ //change in state of delivery
 
