@@ -1,0 +1,5 @@
+# Ignore compiled MetaTrader files
+*.ex5
+
+# Ignore Python virtual environment
+.venv/
